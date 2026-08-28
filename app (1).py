@@ -133,21 +133,46 @@ NOTES:
 
 
 def generate_flashcards(notes, num_cards=5):
+
+    prompt = f"""
+You are an expert teacher creating study flashcards from the notes below.
+
+Create exactly {num_cards} flashcards covering the most important concepts.
+
+Return ONLY valid JSON in this exact format:
+
+{{
+  "flashcard_title": "Generated Flashcards",
+  "key_concepts": [
+    {{
+      "concept": "string",
+      "explanation": "clear explanation",
+      "keywords": ["keyword1", "keyword2", "keyword3"]
+    }}
+  ]
+}}
+
+IMPORTANT:
+- Return one JSON object.
+- Do NOT return a list by itself.
+- Do NOT use markdown.
+- Do NOT add any text outside the JSON.
+- Create exactly {num_cards} flashcards.
+
+NOTES:
+{notes}
+"""
+
     response = client.chat.completions.create(
         model=QUIZ_MODEL,
         messages=[
             {
                 "role": "system",
-                "content": (
-                    "You output only strict JSON. "
-                    "Never include markdown code fences."
-                )
+                "content": "Return only valid JSON. No markdown or extra text."
             },
             {
                 "role": "user",
-                "content": build_flashcard_prompt(
-                    notes, num_cards
-                )
+                "content": prompt
             }
         ],
         temperature=0.4
@@ -155,14 +180,24 @@ def generate_flashcards(notes, num_cards=5):
 
     raw = response.choices[0].message.content.strip()
 
+    # Remove ```json ... ``` if Groq adds it
     raw = re.sub(
-        r"^```(json)?|```$",
+        r"^```(?:json)?\s*|\s*```$",
         "",
         raw,
-        flags=re.MULTILINE
+        flags=re.IGNORECASE
     ).strip()
 
-    return json.loads(raw)
+    data = json.loads(raw)
+
+    # If Groq returns a list, convert it to the required format
+    if isinstance(data, list):
+        data = {
+            "flashcard_title": "Generated Flashcards",
+            "key_concepts": data
+        }
+
+    return data
 
 
 # ---------- Quiz PDF ----------
